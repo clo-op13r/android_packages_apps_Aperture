@@ -29,6 +29,9 @@
         <!-- No camera is unignored by default. -->
     </string-array>
 
+    <!-- Cameras that must use 4:3 streams and crop for 16:9 Ultra HDR photos. -->
+    <string-array name="config_cropWideUltraHdrCameraIds" />
+
     <!-- An array of triplets made of (camera ID, qualities, frame rates).
          These video modes will be added to the available
          quality/frame rate combinations of a camera device.

@@ -10,6 +10,7 @@ import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
@@ -641,6 +642,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         viewFinder.controller = null
 
         super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+
+        if (viewFinder.scaleType == PreviewView.ScaleType.FILL_CENTER) {
+            updatePreviewCrop(true)
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?) = when (capturePreviewLayout.isVisible) {
@@ -1486,19 +1495,25 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         val widePhoto = cameraConfiguration is CameraConfiguration.Photo &&
                 cameraConfiguration.photoAspectRatio == AspectRatio.RATIO_16_9
+        val cropWideUltraHdr = widePhoto &&
+                cameraConfiguration.photoOutputFormat == PhotoOutputFormat.JPEG_ULTRA_HDR &&
+                cameraConfiguration.camera.cropWideUltraHdr
+        val useWidePhotoStreams = widePhoto && !cropWideUltraHdr
+
         // Use TextureView for the wide viewfinder, including when CameraX crops a fallback stream.
-        viewFinder.implementationMode = if (widePhoto) {
+        viewFinder.implementationMode = if (useWidePhotoStreams) {
             PreviewView.ImplementationMode.COMPATIBLE
         } else {
             PreviewView.ImplementationMode.PERFORMANCE
         }
-        viewModel.cameraController.previewResolutionSelector = if (widePhoto) {
-            ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-                .build()
-        } else {
-            null
+        viewModel.cameraController.previewResolutionSelector = when {
+            cropWideUltraHdr -> AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
+            useWidePhotoStreams -> AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+            else -> null
+        }?.let { aspectRatioStrategy ->
+            ResolutionSelector.Builder().setAspectRatioStrategy(aspectRatioStrategy).build()
         }
+        updatePreviewCrop(cropWideUltraHdr)
 
         // Hide grid until preview is ready
         gridView.alpha = 0f
@@ -1556,7 +1571,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     ResolutionSelector.Builder()
                         .setAspectRatioStrategy(
                             AspectRatioStrategy(
-                                cameraConfiguration.photoAspectRatio,
+                                if (cropWideUltraHdr) {
+                                    AspectRatio.RATIO_4_3
+                                } else {
+                                    cameraConfiguration.photoAspectRatio
+                                },
                                 AspectRatioStrategy.FALLBACK_RULE_AUTO,
                             )
                         )
@@ -1691,6 +1710,32 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Reset exposure level
         viewModel.setExposureCompensationLevel(0.5f)
+    }
+
+    private fun updatePreviewCrop(cropWideUltraHdr: Boolean) {
+        // PreviewView passes its viewport to both Preview and ImageCapture. A centered fill
+        // viewport applies the same crop to the viewfinder and the saved Ultra HDR photo.
+        val ratio = if (cropWideUltraHdr) {
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                "16:9"
+            } else {
+                "9:16"
+            }
+        } else {
+            null
+        }
+        if ((viewFinder.layoutParams as ConstraintLayout.LayoutParams).dimensionRatio != ratio) {
+            viewFinder.updateLayoutParams<ConstraintLayout.LayoutParams> { dimensionRatio = ratio }
+        }
+
+        val scaleType = if (cropWideUltraHdr) {
+            PreviewView.ScaleType.FILL_CENTER
+        } else {
+            PreviewView.ScaleType.FIT_CENTER
+        }
+        if (viewFinder.scaleType != scaleType) {
+            viewFinder.scaleType = scaleType
+        }
     }
 
     private fun updateGalleryButton(uri: Uri?, fromCapture: Boolean) {

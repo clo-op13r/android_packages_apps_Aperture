@@ -59,6 +59,11 @@ class OverlaysRepository(private val context: Context) {
     val backwardCompatibleCameraIds = getStringArray(R.array.config_backwardCompatibleCameraIds)
 
     /**
+     * @see R.array.config_cropWideUltraHdrCameraIds
+     */
+    val cropWideUltraHdrCameraIds = getStringArray(R.array.config_cropWideUltraHdrCameraIds)
+
+    /**
      * @see R.array.config_additionalVideoConfigurations
      */
     val additionalVideoConfigurations =
