@@ -5,6 +5,8 @@
 
 package org.lineageos.aperture.models
 
+import android.annotation.SuppressLint
+import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.os.Build
@@ -94,8 +96,17 @@ class Camera private constructor(
         VideoDynamicRange.fromDynamicRange(it)
     }
 
-    private val videoQualityForDynamicRanges = supportedVideoDynamicRanges.associateWith {
-        videoCapabilities.getSupportedQualities(it.dynamicRange)
+    private val videoOutputSizes = camera2CameraInfo.getCameraCharacteristic(
+        CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP
+    )?.getOutputSizes(ImageFormat.PRIVATE)?.toSet()
+
+    @SuppressLint("RestrictedApi")
+    private val videoQualityForDynamicRanges = supportedVideoDynamicRanges.associateWith { range ->
+        videoCapabilities.getSupportedQualities(range.dynamicRange).filter { quality ->
+            // Encoder profiles can advertise resolutions that the camera cannot output.
+            val resolution = videoCapabilities.getResolution(quality, range.dynamicRange)
+            videoOutputSizes == null || resolution == null || resolution in videoOutputSizes
+        }
     }
 
     val supportedVideoQualities =
