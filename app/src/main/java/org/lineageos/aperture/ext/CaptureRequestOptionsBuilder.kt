@@ -9,11 +9,9 @@ import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.os.Build
 import androidx.camera.camera2.interop.CaptureRequestOptions
-import androidx.core.util.toRange
 import org.lineageos.aperture.models.ColorCorrectionAberrationMode
 import org.lineageos.aperture.models.DistortionCorrectionMode
 import org.lineageos.aperture.models.EdgeMode
-import org.lineageos.aperture.models.FrameRate
 import org.lineageos.aperture.models.HotPixelMode
 import org.lineageos.aperture.models.NoiseReductionMode
 import org.lineageos.aperture.models.ShadingMode
@@ -26,14 +24,6 @@ fun <ValueT> CaptureRequestOptions.Builder.setOrClearCaptureRequestOption(
 ): CaptureRequestOptions.Builder = value?.let {
     setCaptureRequestOption(key, it)
 } ?: clearCaptureRequestOption(key)
-
-@androidx.camera.camera2.interop.ExperimentalCamera2Interop
-fun CaptureRequestOptions.Builder.setFrameRate(
-    frameRate: FrameRate?
-) = setOrClearCaptureRequestOption(
-    CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
-    frameRate?.range?.toRange(),
-)
 
 @androidx.camera.camera2.interop.ExperimentalCamera2Interop
 fun CaptureRequestOptions.Builder.setVideoStabilizationMode(

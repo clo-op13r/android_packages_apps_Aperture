@@ -43,6 +43,7 @@ import androidx.camera.core.AspectRatio
 import androidx.camera.core.ExperimentalZeroShutterLag
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.MirrorMode
+import androidx.camera.core.impl.StreamSpec
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.extensions.ExtensionMode
@@ -56,6 +57,7 @@ import androidx.camera.viewfinder.core.ZoomGestureDetector
 import androidx.cardview.widget.CardView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
+import androidx.core.util.toRange
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -89,7 +91,6 @@ import org.lineageos.aperture.ext.scale
 import org.lineageos.aperture.ext.setColorCorrectionAberrationMode
 import org.lineageos.aperture.ext.setDistortionCorrectionMode
 import org.lineageos.aperture.ext.setEdgeMode
-import org.lineageos.aperture.ext.setFrameRate
 import org.lineageos.aperture.ext.setHotPixelMode
 import org.lineageos.aperture.ext.setNoiseReductionMode
 import org.lineageos.aperture.ext.setPadding
@@ -1483,6 +1484,22 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         // Unbind previous use cases
         viewModel.cameraController.unbind()
 
+        val widePhoto = cameraConfiguration is CameraConfiguration.Photo &&
+                cameraConfiguration.photoAspectRatio == AspectRatio.RATIO_16_9
+        // Use TextureView for the wide viewfinder, including when CameraX crops a fallback stream.
+        viewFinder.implementationMode = if (widePhoto) {
+            PreviewView.ImplementationMode.COMPATIBLE
+        } else {
+            PreviewView.ImplementationMode.PERFORMANCE
+        }
+        viewModel.cameraController.previewResolutionSelector = if (widePhoto) {
+            ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                .build()
+        } else {
+            null
+        }
+
         // Hide grid until preview is ready
         gridView.alpha = 0f
 
@@ -1581,6 +1598,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 viewModel.cameraController.videoCaptureQualitySelector =
                     QualitySelector.from(cameraConfiguration.videoQuality)
 
+                val targetFrameRate = cameraConfiguration.videoFrameRate?.range?.toRange()
+                    ?: StreamSpec.FRAME_RATE_RANGE_UNSPECIFIED
+                viewModel.cameraController.videoCaptureTargetFrameRate = targetFrameRate
+
                 // Set the dynamic range
                 viewModel.cameraController.videoCaptureDynamicRange =
                     cameraConfiguration.videoDynamicRange.dynamicRange
@@ -1643,12 +1664,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             // Set Camera2 CaptureRequest options
             camera2CameraControl.setCaptureRequestOptions(CaptureRequestOptions.Builder()
-                .setFrameRate(
-                    when (cameraConfiguration) {
-                        is CameraConfiguration.Video -> cameraConfiguration.videoFrameRate
-                        else -> null
-                    }
-                )
                 .setVideoStabilizationMode(
                     when (cameraConfiguration) {
                         is CameraConfiguration.Video -> when (
